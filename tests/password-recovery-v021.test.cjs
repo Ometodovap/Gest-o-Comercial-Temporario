@@ -12,24 +12,22 @@ test('senha por email: solicitação ao Supabase e retorno seguro à aplicação
  assert.match(recovery,/Se este e-mail estiver cadastrado/);
  assert.doesNotMatch(recovery,/service_role|sb_secret_/);
 });
-test('senha por email: recuperação pelo evento real e não por link arbitrário',()=>{
+test('senha por email: módulo central não recebe link nem altera senha',()=>{
  assert.match(app,/event==='PASSWORD_RECOVERY'/);
- assert.match(app,/if\(recoveryMode&&supabase\)return <SetRecoveredPassword/);
- assert.match(recovery,/auth\.updateUser\(\{password\}\)/);
- assert.match(recovery,/password\.length<8/);
- assert.match(recovery,/password!==confirmation/);
- assert.match(app,/async function completeRecovery\(\)/);
- assert.match(app,/supabase\.auth\.signOut\(\)/);
+ assert.match(app,/detectSessionInUrl:false/);
+ assert.match(app,/if\(recoveryMode\)return/);
+ assert.doesNotMatch(app,/SetRecoveredPassword|auth\.updateUser|completeRecovery/);
+ assert.match(app,/signOut\(\{scope:'local'\}\)/);
 });
-test('senha por email: login oferece Esqueci minha senha',()=>{
- assert.match(app,/Esqueci minha senha/);
- assert.match(app,/if\(resetRequestOpen&&supabase\)return <ForgotPassword/);
- assert.match(recovery,/autoComplete="email"/);
+test('senha por email: login encaminha recuperação para a Gestão Central',()=>{
+ assert.match(app,/Recupere sua senha na Gestão Central/);
+ assert.doesNotMatch(app,/ForgotPassword|resetRequestOpen|resetPasswordForEmail/);
 });
 test('MFA: sem exigência ou pressão para autenticador de reserva',()=>{
  assert.doesNotMatch(mfa,/Cadastrar autenticador de reserva|Testar autenticador de reserva|apenas um autenticador verificado|canTestBackup/);
  assert.match(mfa,/Autenticação em duas etapas ativada nesta conta/);
- assert.match(mfa,/Configurar autenticador \(opcional\)/);
+ assert.match(mfa,/A autenticação em duas etapas é obrigatória/);
+ assert.match(app,/mfaGate==='enroll'/);
  assert.match(mfa,/auth\.mfa\.challenge\(\{factorId/);
  assert.match(mfa,/auth\.mfa\.verify\(\{factorId/);
  assert.match(app,/requiresMfaChallenge/);

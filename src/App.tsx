@@ -11,8 +11,6 @@ import {buildClosuresCsv,buildStandsCsv,exportFilename} from './monthlyExport';
 import {createScopeGuard,scopeKey} from './securityScope';
 import {activeMembershipFingerprint} from './accessMembership';
 import {MfaChallenge,MfaSettings} from './MfaSecurity';
-import {PilotEmailChange} from './PilotEmailChange';
-import {ForgotPassword,SetRecoveredPassword} from './PasswordRecovery';
 import {requiresMfaChallenge} from './mfaPolicy';
 import {reviewGate} from './feedbackReview';
 import {brl,emptyFields,evolution,moveDay,NUMERIC_FIELDS,percent,summary,todayBrazil,validateFields} from './metrics';
@@ -20,7 +18,8 @@ import {emptyGoal,goalForSeller,goalMetrics,goalProgress,managerTotals,monthDail
 
 const url=import.meta.env.VITE_SUPABASE_URL as string|undefined;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string|undefined;
-const supabase=url&&key?createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}):null;
+const CORE_SUPABASE_URL='https://fwhqydgtehjqfhvrrvzv.supabase.co';
+const supabase=url===CORE_SUPABASE_URL&&key?createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}}):null;
 const shifts:{value:Shift;label:string}[]=[{value:'full',label:'Dia completo'},{value:'morning',label:'Manhã'},{value:'afternoon',label:'Tarde'},{value:'evening',label:'Noite'}];
 const fields:{key:keyof Omit<ReportFields,'notes'>;name:string}[]=[
  {key:'atendimentos',name:'Novos atendimentos'},{key:'vendas_imediatas',name:'Vendas imediatas (clientes)'},
@@ -43,14 +42,13 @@ function GoalMeter({label,actual,target,kind}:{label:string;actual:number;target
 
 export default function App(){
  const [user,setUser]=useState<User|null>(null);
- const [mfaGate,setMfaGate]=useState<'checking'|'ready'|'challenge'|'error'>('checking');
+ const [mfaGate,setMfaGate]=useState<'checking'|'ready'|'challenge'|'enroll'|'error'>('checking');
  const [mfaProblem,setMfaProblem]=useState('');
  const [mfaRevision,setMfaRevision]=useState(0);
  const mfaGateRef=useRef(mfaGate);
  useEffect(()=>{mfaGateRef.current=mfaGate},[mfaGate]);
  const [ready,setReady]=useState(false);
  const [loginEmail,setLoginEmail]=useState('');const [loginPassword,setLoginPassword]=useState('');
- const [resetRequestOpen,setResetRequestOpen]=useState(false);
  const [recoveryMode,setRecoveryMode]=useState(false);
  const [memberships,setMemberships]=useState<Membership[]>([]);const [companyId,setCompanyId]=useState('');
  const [companyName,setCompanyName]=useState('');const [companyChoices,setCompanyChoices]=useState<Record<string,string>>({});const [teamList,setTeamList]=useState<Team[]>([]);
@@ -135,7 +133,7 @@ export default function App(){
    }
    setUser(session?.user||null);setReady(true);
    if(event==='PASSWORD_RECOVERY'){
-    setRecoveryMode(true);setResetRequestOpen(false);
+    setRecoveryMode(true);
     // Um link de recuperação pode trocar aal2 por aal1 até para o mesmo usuário.
     // Reavaliar MFA antes de mostrar o formulário e permitir salvar outra senha.
     setMfaGate('checking');setMfaRevision(n=>n+1);
@@ -156,6 +154,9 @@ export default function App(){
     const {data,error}=await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if(!active)return;
     if(error)throw error;
+    if(data.currentLevel!=='aal2'&&data.nextLevel!=='aal2'){
+     setMfaProblem('');setMfaGate('enroll');return;
+    }
     setMfaProblem('');
     setMfaGate(requiresMfaChallenge(data.currentLevel,data.nextLevel)?'challenge':'ready');
    }catch(e){if(active){setMfaProblem(e instanceof Error?e.message:'Não foi possível verificar o segundo fator.');setMfaGate('error');}}
@@ -304,16 +305,9 @@ export default function App(){
   const {error}=await supabase.auth.signInWithPassword({email:loginEmail,password:loginPassword});setBusy(false);
   if(error)notify('Não foi possível entrar: '+error.message,true);
  }
- async function completeRecovery(){
-  if(!supabase)return;
-  const result=await supabase.auth.signOut();
-  if(result.error){notify('Senha alterada, mas não foi possível encerrar a sessão: '+result.error.message,true);return;}
-  setRecoveryMode(false);setResetRequestOpen(false);setLoginPassword('');
-  notify('Senha alterada. Entre novamente com a nova senha.');
- }
  async function logout(){
   loadGate.current.invalidate();setLoadedScope('');
-  const result=await supabase?.auth.signOut();
+  const result=await supabase?.auth.signOut({scope:'local'});
   if(result?.error){notify('Não foi possível sair: '+result.error.message,true);return;}
   setTab('day');setMessage('');setProblem('');
  }
@@ -387,25 +381,25 @@ export default function App(){
  }
  const name=(id:string)=>people.find(x=>x.user_id===id)?.display_name||'Usuário vinculado';
  const teamName=(id:string)=>teamList.find(x=>x.id===id)?.name||'Equipe';
- if(!url||!key)return <div className="setup"><h1>EPSA Gestão Comercial</h1><p>Versão preparada para conectar a um Supabase de desenvolvimento isolado.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> em <code>.env</code>. Não use a chave <code>service_role</code>.</p></div>;
+ if(!supabase)return <div className="setup"><h1>Gestão Comercial GVS</h1><p>Versão piloto preparada para o Supabase central do GVS Core.</p><p>Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> em <code>.env</code>. Não use a chave <code>service_role</code>.</p></div>;
  if(!ready)return <div className="setup">Carregando autenticação...</div>;
  if(!user){
-  if(resetRequestOpen&&supabase)return <ForgotPassword client={supabase} email={loginEmail} setEmail={setLoginEmail} onBack={()=>{setResetRequestOpen(false);setProblem('')}}/>;
-  return <div className="login"><div className="login-card"><div className="brand-mark">⬡</div><h1>EPSA Gestão Comercial</h1><p>Gestão de produtividade e desenvolvimento comercial</p>
+  return <div className="login"><div className="login-card"><div className="brand-mark">⬡</div><h1>Gestão Comercial GVS</h1><p>Gestão de produtividade e desenvolvimento comercial</p>
    <form onSubmit={signIn}><label>E-mail<input type="email" autoComplete="username" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} required/></label><button className="primary" disabled={busy}>Entrar</button></form>
-   <button type="button" className="secondary" onClick={()=>{setProblem('');setResetRequestOpen(true)}}>Esqueci minha senha</button>
+   <p>Recupere sua senha na Gestão Central do GVS Core.</p>
    {message&&<p className="success" role="status">{message}</p>}{problem&&<p className="error" role="alert">{problem}</p>}
    <small>O acesso é concedido pela administração da empresa. Não há autocadastro nesta versão.</small></div></div>;
  }
- if(mfaGate==='checking')return <div className="setup"><h1>EPSA Gestão Comercial</h1><p>Verificando segurança da sessão...</p></div>;
+ if(mfaGate==='checking')return <div className="setup"><h1>Gestão Comercial GVS</h1><p>Verificando segurança da sessão...</p></div>;
  if(mfaGate==='error')return <div className="setup"><h1>Verificação de segurança indisponível</h1><p role="alert">{mfaProblem}</p><button type="button" onClick={()=>setMfaRevision(n=>n+1)}>Tentar novamente</button><button type="button" onClick={()=>void logout()}>Sair da conta</button></div>;
+ if(mfaGate==='enroll'&&supabase)return <div className="setup"><h1>Ative o segundo fator do GVS Core</h1><p>Para acessar este piloto, configure um autenticador na sua própria conta. O módulo não altera outras credenciais.</p><MfaSettings client={supabase} onEnrolled={()=>setMfaRevision(n=>n+1)}/><button type="button" onClick={()=>void logout()}>Sair</button></div>;
  if(mfaGate==='challenge'&&supabase)return <MfaChallenge client={supabase} purpose={recoveryMode?'recovery':'login'} onVerified={()=>setMfaRevision(n=>n+1)} onLogout={()=>void logout()}/>;
- if(recoveryMode&&supabase)return <SetRecoveredPassword client={supabase} onCompleted={()=>void completeRecovery()}/>;
- if(!membership)return <div className="setup"><h1>EPSA Gestão Comercial</h1>{problem&&<p className="error">{problem}</p>}<p>Usuário autenticado, mas sem empresa ativa vinculada ao módulo. A administração deve cadastrar a associação entre seu usuário e a empresa no projeto de desenvolvimento.</p><button onClick={logout}>Sair</button></div>;
- if(loadedScope!==currentScope)return <div className="setup"><h1>EPSA Gestão Comercial</h1><p>Carregando informações autorizadas da empresa...</p>{problem&&<p className="error" role="alert">{problem}</p>}<button onClick={()=>void loadData()}>Tentar novamente</button><button onClick={logout}>Sair</button></div>;
- return <div className="layout"><aside className="sidebar"><div className="brand"><span className="brand-mark">⬡</span><div><b>EPSA Gestão</b><small>COMERCIAL</small></div></div><div className="sidebar-name">{companyName}</div><nav aria-label="Navegação principal">{tabItems.filter(x=>x.allowed).map(x=><button type="button" key={x.id} aria-current={tab===x.id?'page':undefined} className={tab===x.id?'nav-active':''} onClick={()=>{setTab(x.id);setMessage('');setProblem('')}}>{x.label}</button>)}</nav><div className="sidebar-bottom"><b>{membership.display_name}</b><small>{roles[role!]}</small><button onClick={logout}>Sair da conta</button></div></aside>
- <main className="content"><header className="topbar"><div><b>EPSA Core · Gestão Comercial</b><small>Presencial e digital • ambiente independente</small></div><div className="toolbar">{memberships.length>1&&<select aria-label="Empresa" value={companyId} onChange={e=>{loadGate.current.invalidate();setLoadedScope('');setCompanyId(e.target.value);setReports([]);setGoals([]);setTeamGoals([]);setTeamList([]);setFeedbacks([]);setAssignments([]);setPeople([])}}>{memberships.map(m=><option key={m.company_id} value={m.company_id}>{companyChoices[m.company_id]||m.company_id.slice(0,8)}</option>)}</select>}<button className="secondary" disabled={busy} onClick={()=>void loadData()}>Atualizar</button></div></header>
- <div className="page"><div className="hero"><div><small>EPSA GESTÃO COMERCIAL</small><h1>{tabItems.find(x=>x.id===tab)?.label}</h1><p>Atividades registradas, indicadores confiáveis e acompanhamento de resultados.</p></div><span>{companyName}<br/>{formatDate(today)}</span></div>
+ if(recoveryMode)return <div className="setup"><h1>Recuperação de senha</h1><p>Conclua a recuperação na Gestão Central do GVS Core.</p><button onClick={()=>void logout()}>Sair</button></div>;
+ if(!membership)return <div className="setup"><h1>Gestão Comercial GVS</h1>{problem&&<p className="error">{problem}</p>}<p>Usuário autenticado, mas sem empresa ativa vinculada ao módulo. A administração deve cadastrar a associação entre seu usuário e a empresa na Gestão Central do GVS Core.</p><button onClick={logout}>Sair</button></div>;
+ if(loadedScope!==currentScope)return <div className="setup"><h1>Gestão Comercial GVS</h1><p>Carregando informações autorizadas da empresa...</p>{problem&&<p className="error" role="alert">{problem}</p>}<button onClick={()=>void loadData()}>Tentar novamente</button><button onClick={logout}>Sair</button></div>;
+ return <div className="layout"><aside className="sidebar"><div className="brand"><span className="brand-mark">⬡</span><div><b>GVS Gestão</b><small>COMERCIAL</small></div></div><div className="sidebar-name">{companyName}</div><nav aria-label="Navegação principal">{tabItems.filter(x=>x.allowed).map(x=><button type="button" key={x.id} aria-current={tab===x.id?'page':undefined} className={tab===x.id?'nav-active':''} onClick={()=>{setTab(x.id);setMessage('');setProblem('')}}>{x.label}</button>)}</nav><div className="sidebar-bottom"><b>{membership.display_name}</b><small>{roles[role!]}</small><button onClick={logout}>Sair da conta</button></div></aside>
+ <main className="content"><header className="topbar"><div><b>GVS Core · Gestão Comercial</b><small>Presencial e digital • piloto integrado ao Core</small></div><div className="toolbar">{memberships.length>1&&<select aria-label="Empresa" value={companyId} onChange={e=>{loadGate.current.invalidate();setLoadedScope('');setCompanyId(e.target.value);setReports([]);setGoals([]);setTeamGoals([]);setTeamList([]);setFeedbacks([]);setAssignments([]);setPeople([])}}>{memberships.map(m=><option key={m.company_id} value={m.company_id}>{companyChoices[m.company_id]||m.company_id.slice(0,8)}</option>)}</select>}<button className="secondary" disabled={busy} onClick={()=>void loadData()}>Atualizar</button></div></header>
+ <div className="page"><div className="hero"><div><small>GESTÃO COMERCIAL GVS</small><h1>{tabItems.find(x=>x.id===tab)?.label}</h1><p>Atividades registradas, indicadores confiáveis e acompanhamento de resultados.</p></div><span>{companyName}<br/>{formatDate(today)}</span></div>
  {problem&&<div className="error" role="alert">{problem}</div>}{message&&<div className="success" role="status">{message}</div>}
  {(tab==='results'||tab==='goals'||tab==='productivity'||tab==='management')&&<div className="period-bar"><label>Mês de referência <input type="month" value={periodMonth} onChange={e=>setPeriodMonth(e.target.value)}/></label><span>Indicadores: lançamentos enviados e validados. Ausência de registro não significa zero atendimentos ou zero vendas.</span></div>}
  {tab==='day'&&role==='seller'&&<section className="panel"><h2>Fechamento diário</h2><p>Preencha o movimento do dia. Retornos não entram em novos atendimentos. Uma venda pode representar mais de uma cota.</p><div className="form-grid"><label>Data<input type="date" value={workDate} onChange={e=>setWorkDate(e.target.value)} max={today}/></label><label>Turno<select value={shift} onChange={e=>setShift(e.target.value as Shift)}>{shifts.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label><label>Equipe/stand<select disabled={!canEdit} value={teamId} onChange={e=>setTeamId(e.target.value)}>{myAssignments.map(a=><option value={a.team_id} key={a.team_id}>{teamName(a.team_id)}</option>)}</select></label></div>
@@ -421,7 +415,7 @@ export default function App(){
  <section className="panel"><h2>Definir metas mensais</h2><p>Somente supervisores e diretoria autorizados podem registrar ou alterar metas. Não são copiadas automaticamente para outros meses.</p><form onSubmit={saveGoal}><div className="form-grid"><label>Vendedor<select value={goalSeller} onChange={e=>setGoalSeller(e.target.value)}>{availableSellers.map(s=><option value={s.user_id} key={s.user_id}>{s.display_name}</option>)}</select></label>{goalMetrics.map(m=><label key={m.key}>{m.label}<input type="number" min="0" step={m.format==='money'?'0.01':'1'} value={Number.isNaN(goalDraft[m.key])?'':goalDraft[m.key]} onChange={e=>setGoalDraft(o=>({...o,[m.key]:e.target.value===''?NaN:Number(e.target.value)}))}/></label>)}</div><p>Preencha 0 para deixar determinada meta sem definição. Informe pelo menos uma meta positiva.</p><button disabled={busy||!goalSeller} className="primary">{goalSelected?'Atualizar metas do vendedor':'Cadastrar metas do vendedor'}</button></form></section></>}
  {role!=='seller'&&<section className="panel"><h2>Definir metas do stand</h2><p>Metas próprias da equipe, sem sobrescrever as metas dos vendedores. Visíveis apenas a usuários autorizados.</p><form onSubmit={saveTeamGoal}><div className="form-grid"><label>Equipe / stand<select value={goalTeam} onChange={e=>setGoalTeam(e.target.value)}>{managedTeams.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></label>{goalMetrics.map(m=><label key={m.key}>{m.label}<input type="number" min="0" step={m.format==='money'?'0.01':'1'} value={Number.isNaN(teamGoalDraft[m.key])?'':teamGoalDraft[m.key]} onChange={e=>setTeamGoalDraft(o=>({...o,[m.key]:e.target.value===''?NaN:Number(e.target.value)}))}/></label>)}</div><p>Informe ao menos uma meta positiva. Zero significa meta ainda não definida.</p><button className="primary" disabled={busy||!goalTeam}>{teamGoalSelected?'Atualizar meta do stand':'Cadastrar meta do stand'}</button></form></section>}
  </>}
- {tab==='security'&&supabase&&role&&role!=='seller'&&<><MfaSettings client={supabase} onEnrolled={()=>setMfaRevision(n=>n+1)}/>{role==='manager'&&<PilotEmailChange client={supabase} currentEmail={user?.email}/>}</>}
+ {tab==='security'&&supabase&&role&&role!=='seller'&&<section className="panel"><h2>Segurança da conta</h2><p>Sessão protegida pelo segundo fator do GVS Core. Alterações de e-mail, senha e autenticador são administradas na Gestão Central.</p></section>}
  {tab==='admin'&&supabase&&user&&role&&role!=='seller'&&<AdminWorkspace key={companyId} client={supabase} companyId={companyId} companyName={companyName} userId={user.id} role={role} teams={teamList} people={people} assignments={assignments} onRefresh={loadData}/>}
  {tab==='digital'&&supabase&&user&&role&&<DigitalWorkspace key={companyId} client={supabase} companyId={companyId} userId={user.id} role={role} assignments={assignments} people={people} teams={teamList}/>}
  {tab==='management'&&(role==='manager'||role==='supervisor')&&<ManagementDashboard key={companyId} role={role} companyId={companyId} month={periodMonth} reports={reports} teams={managedTeams} teamGoals={teamGoals} people={people} assignments={assignments} sellerGoals={goals}/>}
@@ -460,5 +454,5 @@ export default function App(){
    </article>;
   })}{feedbacks.length===0&&<p>Sem feedbacks para comparar.</p>}</div>
  </section>}
- <footer>EPSA Gestão Comercial v0.18 — Ambiente Supabase de homologação, dados fictícios. Não usar dados reais.</footer></div></main></div>;
+ <footer>Gestão Comercial GVS v0.18 — Piloto integrado ao GVS Core. Não use dados reais.</footer></div></main></div>;
 }
