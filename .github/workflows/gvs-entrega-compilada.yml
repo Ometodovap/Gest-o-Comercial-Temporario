@@ -1,0 +1,36 @@
+name: Entrega Gestão Comercial GVS
+
+on:
+  push:
+    branches: ['package/gvs-gestao-comercial-final-20261222']
+    paths: ['.github/workflows/gvs-entrega-compilada.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Compilar a versão entregue (sem nova bateria de testes)
+        working-directory: .
+        env:
+          VITE_SUPABASE_URL: "https://fwhqydgtehjqfhvrrvzv.supabase.co"
+          VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_yHdDB3FzyeYPGMnYaAgQ7Q_KBjCW7nm"
+        run: |
+          npm ci
+          npx --no-install tsc -b
+          npx --no-install vite build
+      - name: Entregar arquivos estáticos compilados
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gestao_Comercial_GVS_PILOTO_20261222
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
