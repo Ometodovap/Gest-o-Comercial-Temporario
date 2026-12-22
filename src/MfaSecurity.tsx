@@ -43,7 +43,7 @@ export function MfaChallenge({client,onVerified,onLogout,purpose='login'}:{clien
  return <div className="login"><div className="login-card mfa-login">
   <div className="brand-mark">⬡</div>
   <h1>Confirmar segundo fator</h1>
-  <p>{purpose==='recovery'?'Para definir uma nova senha, confirme o código de 6 dígitos do aplicativo autenticador já cadastrado.':'Abra seu aplicativo autenticador e informe o código de 6 dígitos para acessar a EPSA Gestão Comercial.'}</p>
+  <p>{purpose==='recovery'?'Para definir uma nova senha, confirme o código de 6 dígitos do aplicativo autenticador já cadastrado.':'Abra seu aplicativo autenticador e informe o código de 6 dígitos para acessar a Gestão Comercial GVS.'}</p>
   {loading?<p>Consultando fatores cadastrados...</p>:
    factors.length===0?<p role="alert">Nenhum aplicativo autenticador TOTP verificado foi encontrado. Entre em contato com a administração para recuperar o acesso.</p>:
    <form onSubmit={verify}>
@@ -84,7 +84,7 @@ export function MfaSettings({client,onEnrolled}:{client:SupabaseClient;onEnrolle
  async function startEnrollment(){
   setBusy(true);setError('');setSuccess('');
   try{
-   const result=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'EPSA Gestão Comercial'});
+   const result=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'Gestão Comercial GVS'});
    if(result.error)throw result.error;
    setPending({id:result.data.id,qr:result.data.totp.qr_code,secret:result.data.totp.secret});setCode('');
   }catch(e){setError(errorMessage(e))}
@@ -123,8 +123,8 @@ export function MfaSettings({client,onEnrolled}:{client:SupabaseClient;onEnrolle
   <h2>Segurança da conta</h2>
   {loading?<p>Consultando autenticação...</p>:factors.length>0?
    <p className="success">Autenticação em duas etapas ativada nesta conta.</p>:
-   <><p>A autenticação em duas etapas é opcional neste ambiente de homologação.</p>
-    {!pending&&<button type="button" className="primary" disabled={busy} onClick={()=>void startEnrollment()}>Configurar autenticador (opcional)</button>}</>}
+   <><p>A autenticação em duas etapas é obrigatória para acessar este piloto do GVS Core.</p>
+    {!pending&&<button type="button" className="primary" disabled={busy} onClick={()=>void startEnrollment()}>Configurar autenticador</button>}</>}
   {pending&&<div className="mfa-setup">
    <h3>Ativar autenticador</h3>
    <p>Escaneie o QR Code usando seu aplicativo autenticador e informe o código exibido.</p>
