@@ -17,7 +17,7 @@ test('troca de email: exige sessão aal2 e API auth.updateUser, não atualiza au
  assert.match(source,/auth\.updateUser\(\{email:TARGET\},\{emailRedirectTo:/);
  assert.doesNotMatch(source,/service_role|auth\.admin|UPDATE auth\.users|supabase\.from\('users'/);
 });
-test('troca de email: somente perfil de diretoria recebe ação',()=>{
- assert.match(app,/role==='manager'&&<PilotEmailChange/);
+test('troca de email: módulo central não monta formulário de alteração',()=>{
+ assert.doesNotMatch(app,/import .*PilotEmailChange|<PilotEmailChange|auth\.updateUser/);
  assert.match(app,/tab==='security'&&supabase&&role&&role!=='seller'/);
 });

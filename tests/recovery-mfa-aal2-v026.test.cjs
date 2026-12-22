@@ -12,11 +12,11 @@ test('recuperação: PASSWORD_RECOVERY força nova avaliação AAL mesmo para o 
  assert.match(s,/setMfaGate\('checking'\)/);
  assert.match(s,/setMfaRevision\(n=>n\+1\)/);
 });
-test('recuperação: desafio TOTP e suas falhas precedem formulário de nova senha',()=>{
+test('recuperação: desafio TOTP e suas falhas precedem bloqueio da recuperação no módulo',()=>{
  const iChecking=app.indexOf("if(mfaGate==='checking')return");
  const iError=app.indexOf("if(mfaGate==='error')return");
  const iChallenge=app.indexOf("if(mfaGate==='challenge'&&supabase)return");
- const iRecovery=app.indexOf("if(recoveryMode&&supabase)return <SetRecoveredPassword");
+ const iRecovery=app.indexOf("if(recoveryMode)return");
  assert.ok(iChecking>0&&iError>iChecking&&iChallenge>iError&&iRecovery>iChallenge);
  assert.match(app,/purpose=\{recoveryMode\?'recovery':'login'\}/);
  assert.match(app,/onVerified=\{\(\)=>setMfaRevision\(n=>n\+1\)\}/);

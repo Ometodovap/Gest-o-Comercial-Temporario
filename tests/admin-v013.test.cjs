@@ -45,9 +45,9 @@ test('v0.13: não há senha ou service role no painel',()=>{
  assert.match(admin,/client\.rpc\(/);
  assert.doesNotMatch(admin,/service_role|secret_key|SUPABASE_SECRET/i);
  assert.doesNotMatch(admin,/auth\.admin\./);
- assert.match(admin,/UID da conta no Auth/);
+ assert.doesNotMatch(admin,/UID da conta no Auth|gc_admin_save_member|gc_admin_create_company|gc_admin_rename_company/);
  assert.match(admin,/role==='manager'/);
- assert.match(admin,/Não é permitido anexar usuários ativos de outra empresa/);
+ assert.match(admin,/Novos acessos e alterações de pessoas estão bloqueados/);
 });
 test('v0.13: confirmação de troca de equipe preserva relatórios históricos',()=>{
  assert.match(admin,/O histórico não foi reescrito/);
