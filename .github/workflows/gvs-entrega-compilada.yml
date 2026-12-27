@@ -36,3 +36,4 @@ jobs:
           retention-days: 30
 
 # Bloco 2: navegação de volta ao portal integrado; piloto preservado.
+# Identidade atual nos relatórios CSV.

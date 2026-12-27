@@ -34,7 +34,7 @@ export function csvDocument(rows:Cell[][]):string{
 }
 export function exportFilename(kind:'fechamentos'|'stands',month:string):string{
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw new Error('Mês inválido.');
- return 'epsa-'+kind+'-'+month+'.csv';
+ return 'gvs-'+kind+'-'+month+'.csv';
 }
 function rowsInScope(scope:MonthlyExportScope):Report[]{
  const teams=scope.allowedTeamIds?new Set(scope.allowedTeamIds):null;
@@ -55,7 +55,7 @@ export function assertCompleteLoadedReports(loadedCount:number):void{
 function heading(scope:MonthlyExportScope,description:string):Cell[][]{
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(scope.month))throw new Error('Mês inválido.');
  return [
-  ['EPSA Gestão Comercial',description],
+  ['Gestão Comercial GVS',description],
   ['Empresa',scope.companyName],
   ['Competência',scope.month],
   ['Critério','Somente fechamentos enviados e validados; dados autorizados carregados no painel'],
