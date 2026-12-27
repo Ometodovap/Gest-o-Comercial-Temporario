@@ -34,3 +34,5 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
+
+# Bloco 2: navegação de volta ao portal integrado; piloto preservado.
